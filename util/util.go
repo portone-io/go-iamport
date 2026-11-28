@@ -2,11 +2,13 @@ package util
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io/ioutil"
 	"log"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -55,17 +57,34 @@ func Call(client *http.Client, token string, url string, method Method) ([]byte,
 	return res, nil
 }
 
-func CallWithForm(client *http.Client, token string, url string, method Method, param []byte) ([]byte, error) {
+func encodeForm(param []byte) (string, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(param, &fields); err != nil {
+		return "", err
+	}
+	if fields == nil {
+		return "", errors.New("iamport: expected a JSON object for form data")
+	}
+	form := url.Values{}
+	for key, raw := range fields {
+		value := string(raw)
+		if raw[0] == '"' {
+			if err := json.Unmarshal(raw, &value); err != nil {
+				return "", err
+			}
+		}
+		form.Set(key, value)
+	}
+	return form.Encode(), nil
+}
 
-	// json 형식을 form 형태에 맞게 변환
-	jsonStr := string(param)
-	jsonStr = strings.Replace(jsonStr, `{`, "", -1)
-	jsonStr = strings.Replace(jsonStr, `}`, "", -1)
-	jsonStr = strings.Replace(jsonStr, `"`, "", -1)
-	jsonStr = strings.Replace(jsonStr, `:`, "=", -1)
-	jsonStr = strings.Replace(jsonStr, `,`, "&", -1)
-
-	req, err := http.NewRequest(string(method), url, bytes.NewBufferString(jsonStr))
+// CallWithForm encodes the fields of a JSON object as URL-encoded form data.
+func CallWithForm(client *http.Client, token string, endpoint string, method Method, param []byte) ([]byte, error) {
+	body, err := encodeForm(param)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest(string(method), endpoint, strings.NewReader(body))
 	if err != nil {
 		return []byte{}, err
 	}
@@ -100,15 +119,17 @@ func CallWithJson(client *http.Client, token string, url string, method Method, 
 
 func call(client *http.Client, req *http.Request) ([]byte, error) {
 	res, err := client.Do(req)
-	err = errorHandler(res)
 	if err != nil {
 		return []byte{}, err
 	}
 	defer func() {
 		if err := res.Body.Close(); err != nil {
-			logger.Printf("res.body.close ", err)
+			logger.Printf("res.body.close: %v", err)
 		}
 	}()
+	if err := errorHandler(res); err != nil {
+		return []byte{}, err
+	}
 
 	resBody, err := ioutil.ReadAll(res.Body)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/iamport/go-iamport/internal/apipath"
 	"github.com/iamport/go-iamport/util"
 
 	subscribe_dup "github.com/iamport/interface/gen_src/go/v1/subscribe"
@@ -36,7 +37,7 @@ func GetMultipleBillingKeysByCustomer(client *http.Client, apiDomain string, tok
 
 	isFirstQuery := true
 	for _, customerUID := range params.GetCustomerUid() {
-		urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamCustomerUID, customerUID}...)
+		urls = append(urls, util.GetQueryPrefix(&isFirstQuery), URLParamCustomerUID, urllib.QueryEscape(customerUID))
 	}
 	urlGetBillingkeys := strings.Join(urls, "")
 
@@ -57,14 +58,12 @@ func GetMultipleBillingKeysByCustomer(client *http.Client, apiDomain string, tok
 // DeleteBillingKey - DELETE /subscribe/customers/{customer_uid}
 // 해당 빌링키 삭제
 func DeleteBillingKey(client *http.Client, apiDomain string, token string, params *subscribe.DeleteCustomerBillingKeyRequest) (*subscribe.DeleteCustomerBillingKeyResponse, error) {
-	urls := []string{apiDomain, URLSubscribe, URLCustomers, "/", params.GetCustomerUid()}
-
-	isFirstQuery := true
-	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamReason, urllib.PathEscape(params.GetReason())}...)
-	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamRequester, urllib.PathEscape(params.GetRequester())}...)
-	urlDeleleBillingkey := strings.Join(urls, "")
-
-	res, err := util.Call(client, token, urlDeleleBillingkey, util.DELETE)
+	endpoint, err := apipath.Append(apiDomain+URLSubscribe+URLCustomers, params.GetCustomerUid())
+	if err != nil {
+		return nil, err
+	}
+	query := urllib.Values{"reason": {params.GetReason()}, "extra[requester]": {params.GetRequester()}}
+	res, err := util.Call(client, token, endpoint+"?"+query.Encode(), util.DELETE)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +80,10 @@ func DeleteBillingKey(client *http.Client, apiDomain string, token string, param
 // GetBillingKeyByCustomer - GET /subscribe/customers/{customer_uid}
 // 구매자 빌링키 조회하는 API
 func GetBillingKeyByCustomer(client *http.Client, apiDomain string, token string, params *subscribe.GetCustomerBillingKeyRequest) (*subscribe.GetCustomerBillingKeyResponse, error) {
-	urls := util.GetJoinString(apiDomain, URLSubscribe, URLCustomers, "/", params.GetCustomerUid())
+	urls, err := apipath.Append(apiDomain+URLSubscribe+URLCustomers, params.GetCustomerUid())
+	if err != nil {
+		return nil, err
+	}
 
 	res, err := util.Call(client, token, urls, util.GET)
 	if err != nil {
@@ -100,7 +102,10 @@ func GetBillingKeyByCustomer(client *http.Client, apiDomain string, token string
 // InsertBillingKeyByCustomer - POST /subscribe/customers/{customer_uid}
 // 구매자 빌링키 입력하는 API
 func InsertBillingKeyByCustomer(client *http.Client, apiDomain string, token string, params *subscribe.InsertCustomerBillingKeyRequest) (*subscribe.InsertCustomerBillingKeyResponse, error) {
-	urls := util.GetJoinString(apiDomain, URLSubscribe, URLCustomers, "/", params.GetCustomerUid())
+	urls, err := apipath.Append(apiDomain+URLSubscribe+URLCustomers, params.GetCustomerUid())
+	if err != nil {
+		return nil, err
+	}
 
 	marshaler := protojson.MarshalOptions{
 		UseProtoNames: true,
@@ -127,7 +132,11 @@ func InsertBillingKeyByCustomer(client *http.Client, apiDomain string, token str
 // GetPaymentsByCustomer - GET /subscribe/customers/{customer_uid}/payments
 // 여러 빌링키를 한 번에 조회하는 API
 func GetPaymentsByCustomer(client *http.Client, apiDomain string, token string, params *subscribe.GetPaidByBillingKeyListRequest) (*subscribe.GetPaidByBillingKeyListResponse, error) {
-	urls := []string{apiDomain, URLSubscribe, URLCustomers, "/", params.GetCustomerUid(), URLPayments}
+	endpoint, err := apipath.Append(apiDomain+URLSubscribe+URLCustomers, params.GetCustomerUid())
+	if err != nil {
+		return nil, err
+	}
+	urls := []string{endpoint, URLPayments}
 
 	isFirstQuery := true
 	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamPage, strconv.Itoa(int(params.GetPage()))}...)
@@ -150,13 +159,17 @@ func GetPaymentsByCustomer(client *http.Client, apiDomain string, token string, 
 // GetScheduledPaymentByCustomerUID - GET /subscribe/customers/{customer_uid}/schedules
 // 예약한 결제 내역을 가져옵니다
 func GetScheduledPaymentByCustomerUID(client *http.Client, apiDomain string, token string, params *subscribe_dup.GetPaymentScheduleByCustomerRequest) (*subscribe_dup.GetPaymentScheduleByCustomerResponse, error) {
-	urls := []string{apiDomain, URLSubscribe, URLCustomers, "/", params.GetCustomerUid(), URLSchedules}
+	endpoint, err := apipath.Append(apiDomain+URLSubscribe+URLCustomers, params.GetCustomerUid())
+	if err != nil {
+		return nil, err
+	}
+	urls := []string{endpoint, URLSchedules}
 
 	isFirstQuery := true
 	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamPage, strconv.Itoa(int(params.GetPage()))}...)
 	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamFrom, strconv.Itoa(int(params.GetFrom()))}...)
 	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamTo, strconv.Itoa(int(params.GetTo()))}...)
-	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamScheduleStatus, params.GetScheduleStatus()}...)
+	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamScheduleStatus, urllib.QueryEscape(params.GetScheduleStatus())}...)
 	urlGetSchedule := strings.Join(urls, "")
 
 	res, err := util.Call(client, token, urlGetSchedule, util.GET)
