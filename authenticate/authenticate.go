@@ -1,8 +1,9 @@
 package authenticate
 
 import (
-	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -45,15 +46,18 @@ func NewAuthenticate(apiURL string, cli *http.Client, restAPIKey string, restAPI
 		return nil, errors.New(ErrRestAPISecretMissing)
 	}
 
-	keysStrs := []string{`{"`, IMPKey, `":"`, restAPIKey, `", "`, IMPSecret, `":"`, restAPISecret, `"}`}
+	credentials, err := json.Marshal(map[string]string{IMPKey: restAPIKey, IMPSecret: restAPISecret})
+	if err != nil {
+		return nil, err
+	}
 
 	auth := &Authenticate{
 		APIUrl:              apiURL,
 		Client:              cli,
-		RestAPIKeyAndSecret: bytes.NewBufferString(strings.Join(keysStrs, "")).Bytes(),
+		RestAPIKeyAndSecret: credentials,
 	}
 
-	err := auth.RequestToken()
+	err = auth.RequestToken()
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +73,7 @@ func (a *Authenticate) GetToken() (string, error) {
 	if a.Token == "" || a.Expired.IsZero() || a.Expired.Before(now) {
 		err := a.RequestToken()
 		if err != nil {
-			return "", nil
+			return "", err
 		}
 	}
 
@@ -94,7 +98,10 @@ func (a *Authenticate) RequestToken() error {
 	}
 
 	if tokenRes.Code != util.CodeOK {
-		return err
+		return fmt.Errorf("iamport: token request failed (code %d, message %q)", tokenRes.Code, tokenRes.Message)
+	}
+	if tokenRes.GetResponse().GetAccessToken() == "" {
+		return errors.New("iamport: missing access token in response")
 	}
 
 	a.Token = tokenRes.Response.AccessToken

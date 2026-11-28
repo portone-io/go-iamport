@@ -2,11 +2,13 @@ package payment
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/iamport/go-iamport/internal/apipath"
 	"github.com/iamport/go-iamport/util"
 
 	"github.com/iamport/interface/gen_src/go/v1/payment"
@@ -32,8 +34,10 @@ const (
 // GetByImpUID - GET /payments/{imp_uid}
 // 아임포트 고유번호로 결제내역을 확인합니다
 func GetByImpUID(client *http.Client, apiDomain string, token string, params *payment.PaymentRequest) (*payment.PaymentResponse, error) {
-	urls := []string{apiDomain, URLPayments, "/", params.GetImpUid()}
-	urlPayment := strings.Join(urls, "")
+	urlPayment, err := apipath.Append(apiDomain+URLPayments, params.GetImpUid())
+	if err != nil {
+		return nil, err
+	}
 
 	res, err := util.Call(client, token, urlPayment, util.GET)
 	if err != nil {
@@ -57,7 +61,7 @@ func GetByImpUIDs(client *http.Client, apiDomain string, token string, params *p
 
 	isFirstQuery := true
 	for _, impUID := range params.GetImpUid() {
-		urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamImpUids, impUID}...)
+		urls = append(urls, util.GetQueryPrefix(&isFirstQuery), URLParamImpUids, url.QueryEscape(impUID))
 	}
 	urlPayment := strings.Join(urls, "")
 
@@ -79,15 +83,19 @@ func GetByImpUIDs(client *http.Client, apiDomain string, token string, params *p
 // 동일한 merchant_uid가 여러 건 존재하는 경우, 정렬 기준에 따라 가장 첫 번째 해당되는 건을 반환합니다. (모든 내역에 대한 조회가 필요하시면 /payments/findAll/{merchant_uid}를 사용해주세요.)
 // payment_status를 추가로 지정하시면, 해당 status에 해당하는 가장 최신 데이터를 반환합니다.
 func GetByMerchantUID(client *http.Client, apiDomain string, token string, params *payment.PaymentMerchantUidRequest) (*payment.PaymentMerchantUidResponse, error) {
-	urls := []string{apiDomain, URLPayments, URLFind, "/", params.GetMerchantUid(), "/"}
-
-	if params.Status != "" {
-		urls = append(urls, params.GetStatus())
+	segments := []string{params.GetMerchantUid()}
+	if status := params.GetStatus(); status != "" {
+		segments = append(segments, status)
 	}
+	endpoint, err := apipath.Append(apiDomain+URLPayments+URLFind, segments...)
+	if err != nil {
+		return nil, err
+	}
+	urls := []string{endpoint}
 
 	isFirstQuery := true
 	if params.Sorting != "" {
-		urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamSorting, params.GetSorting()}...)
+		urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamSorting, url.QueryEscape(params.GetSorting())}...)
 	}
 
 	urlPayment := strings.Join(urls, "")
@@ -109,15 +117,19 @@ func GetByMerchantUID(client *http.Client, apiDomain string, token string, param
 // GetByMerchantUIDs - GET /payments/findAll/{merchant_uid}/{payment_status}
 // 동일한 merchant_uid의 모든 내역에 대한 조회
 func GetByMerchantUIDs(client *http.Client, apiDomain string, token string, params *payment.PaymentsMerchantUidRequest) (*payment.PaymentsMerchantUidResponse, error) {
-	urls := []string{apiDomain, URLPayments, URLFindAll, "/", params.GetMerchantUid(), "/"}
-
-	if params.Status != "" {
-		urls = append(urls, params.GetStatus())
+	segments := []string{params.GetMerchantUid()}
+	if status := params.GetStatus(); status != "" {
+		segments = append(segments, status)
 	}
+	endpoint, err := apipath.Append(apiDomain+URLPayments+URLFindAll, segments...)
+	if err != nil {
+		return nil, err
+	}
+	urls := []string{endpoint}
 
 	isFirstQuery := true
 	if params.Sorting != "" {
-		urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamSorting, params.GetSorting()}...)
+		urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamSorting, url.QueryEscape(params.GetSorting())}...)
 	}
 
 	if params.Page > 0 {
@@ -148,7 +160,11 @@ func GetByStatus(client *http.Client, apiDomain string, token string, params *pa
 	if params.Status == "" {
 		params.Status = util.StatusAll
 	}
-	urls := []string{apiDomain, URLPayments, URLStatus, "/", params.GetStatus()}
+	endpoint, err := apipath.Append(apiDomain+URLPayments+URLStatus, params.GetStatus())
+	if err != nil {
+		return nil, err
+	}
+	urls := []string{endpoint}
 
 	isFirstQuery := true
 	if params.GetPage() > 0 {
@@ -168,7 +184,7 @@ func GetByStatus(client *http.Client, apiDomain string, token string, params *pa
 	}
 
 	if params.GetSorting() != "" {
-		urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamSorting, params.GetSorting()}...)
+		urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamSorting, url.QueryEscape(params.GetSorting())}...)
 	}
 
 	urlPayment := strings.Join(urls, "")
@@ -190,10 +206,12 @@ func GetByStatus(client *http.Client, apiDomain string, token string, params *pa
 // GetBalanceByImpUID - GET /payments/{imp_uid}/balance
 // 아임포트 고유번호로 결제수단별 금액 상세정보를 확인합니다.(현재, PAYCO결제수단에 한해 제공되고 있습니다. 타 PG사의 경우 파라메터 검증 등 검토/협의 단계에 있습니다.)
 func GetBalanceByImpUID(client *http.Client, apiDomain string, token string, params *payment.PaymentBalanceRequest) (*payment.PaymentBalanceResponse, error) {
-	urls := []string{apiDomain, URLPayments, "/", params.ImpUid, URLBalance}
-	urlPayment := strings.Join(urls, "")
+	urlPayment, err := apipath.Append(apiDomain+URLPayments, params.GetImpUid())
+	if err != nil {
+		return nil, err
+	}
 
-	res, err := util.Call(client, token, urlPayment, util.GET)
+	res, err := util.Call(client, token, urlPayment+URLBalance, util.GET)
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +267,9 @@ func Prepare(client *http.Client, apiDomain string, token string, params *paymen
 
 	jsonBytes, err := marshaler.Marshal(params)
 
+	if err != nil {
+		return nil, err
+	}
 	res, err := util.CallWithForm(client, token, urlPrepare, util.POST, jsonBytes)
 	if err != nil {
 		return nil, err
@@ -266,8 +287,10 @@ func Prepare(client *http.Client, apiDomain string, token string, params *paymen
 // GetPrepareByMerchantUID - GET /payments/prepare/{merchant_uid}
 // /payments/prepare로 이미 등록되어있는 사전등록 결제정보를 조회합니다
 func GetPrepareByMerchantUID(client *http.Client, apiDomain string, token string, params *payment.PaymentGetPrepareRequest) (*payment.PaymentPrepareResponse, error) {
-	urls := []string{apiDomain, URLPayments, URLPrepare, "/", params.GetMerchantUid()}
-	urlPrepare := strings.Join(urls, "")
+	urlPrepare, err := apipath.Append(apiDomain+URLPayments+URLPrepare, params.GetMerchantUid())
+	if err != nil {
+		return nil, err
+	}
 
 	res, err := util.Call(client, token, urlPrepare, util.GET)
 	if err != nil {

@@ -2,11 +2,13 @@ package subscribe
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/iamport/go-iamport/internal/apipath"
 	"github.com/iamport/go-iamport/util"
 
 	"github.com/iamport/interface/gen_src/go/v1/subscribe"
@@ -141,7 +143,10 @@ func Unschedule(client *http.Client, apiDomain string, token string, params *sub
 // GetScheduledPaymentByMerchantUID - GET /subscribe/payments/schedule/{merchant_uid}
 // 예약한 결제 내역을 가져옵니다
 func GetScheduledPaymentByMerchantUID(client *http.Client, apiDomain string, token string, params *subscribe.GetPaymentScheduleRequest) (*subscribe.GetPaymentScheduleResponse, error) {
-	url := util.GetJoinString(apiDomain, URLSubscribe, URLPayments, URLSchedule, "/", params.GetMerchantUid())
+	url, err := apipath.Append(apiDomain+URLSubscribe+URLPayments+URLSchedule, params.GetMerchantUid())
+	if err != nil {
+		return nil, err
+	}
 
 	res, err := util.Call(client, token, url, util.GET)
 	if err != nil {
@@ -160,12 +165,19 @@ func GetScheduledPaymentByMerchantUID(client *http.Client, apiDomain string, tok
 // GetScheduledPaymentByCustomerUID - GET /subscribe/payments/schedule/customers/{merchant_uid}
 // 예약한 결제 내역을 가져옵니다
 func GetScheduledPaymentByCustomerUID(client *http.Client, apiDomain string, token string, params *subscribe.GetPaymentScheduleByCustomerRequest) (*subscribe.GetPaymentScheduleByCustomerResponse, error) {
-	urls := []string{apiDomain, URLSubscribe, URLPayments, URLSchedule, URLCustomers, "/", params.GetCustomerUid()}
+	endpoint, err := apipath.Append(apiDomain+URLSubscribe+URLPayments+URLSchedule+URLCustomers, params.GetCustomerUid())
+	if err != nil {
+		return nil, err
+	}
+	urls := []string{endpoint}
 
 	isFirstQuery := true
 	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamPage, strconv.Itoa(int(params.GetPage()))}...)
 	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamFrom, strconv.Itoa(int(params.GetFrom()))}...)
 	urls = append(urls, []string{util.GetQueryPrefix(&isFirstQuery), URLParamTo, strconv.Itoa(int(params.GetTo()))}...)
+	if status := params.GetScheduleStatus(); status != "" {
+		urls = append(urls, "&schedule-status=", url.QueryEscape(status))
+	}
 	urlGetSchedule := strings.Join(urls, "")
 
 	res, err := util.Call(client, token, urlGetSchedule, util.GET)
